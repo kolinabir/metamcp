@@ -14,6 +14,7 @@ import {
   CallToolMiddleware,
   ListToolsMiddleware,
 } from "./functional-middleware";
+import { mapOverrideNameToOriginal } from "./tool-overrides.functional";
 
 /**
  * Configuration for the filter middleware
@@ -305,17 +306,24 @@ export function createFilterCallToolMiddleware(
 
   return (handler) => {
     return async (request, context) => {
-      // Extract tool name and server info from the request
       const toolName = request.params.name;
+
+      // Check status against the original name: the overrides middleware runs
+      // after this one, so an alias would otherwise bypass an INACTIVE status.
+      const originalToolName = await mapOverrideNameToOriginal(
+        toolName,
+        context.namespaceUuid,
+        useCache,
+      );
 
       // We need to get serverUuid somehow - this would need to be passed through context
       // For now, let's extract it from the tool name format
-      const parsed = parseToolName(toolName);
+      const parsed = parseToolName(originalToolName);
       if (parsed) {
         const serverUuid = await getServerUuidByName(parsed.serverName);
         if (serverUuid) {
           const { allowed, reason } = await isToolAllowed(
-            toolName,
+            originalToolName,
             context.namespaceUuid,
             serverUuid,
             useCache,
